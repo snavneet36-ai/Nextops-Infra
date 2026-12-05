@@ -29,9 +29,16 @@ stages:
               backendAzureRmKey: 'nextops-dev.tfstate'
 
           - task: TerraformTask@5
+            displayName: Terraform Validate
             inputs:
               provider: 'azurerm'
               command: 'validate'
               workingDirectory: '$(System.DefaultWorkingDirectory)/infrastructure/environment/dev'
 
-          
+          - task: TerraformTask@5
+            displayName: Terraform Plan
+            inputs:
+              provider: 'azurerm'
+              command: 'plan'
+              workingDirectory: '$(System.DefaultWorkingDirectory)/infrastructure/environment/dev'
+              environmentServiceNameAzureRM: 'Azure subscription 1(61888704-f51d-406c-ba6d-42316383a6e3)'
