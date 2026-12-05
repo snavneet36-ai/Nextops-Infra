@@ -1,0 +1,21 @@
+
+trigger:
+- main
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage:
+    jobs:
+    - job:
+      displayName: Terraform init 
+      steps:
+      - task: TerraformTask@5
+        inputs:
+          provider: 'azurerm'
+          command: 'init'
+          backendServiceArm: 'Azure subscription 1(61888704-f51d-406c-ba6d-42316383a6e3)'
+          backendAzureRmStorageAccountName: 'nextops123'
+          backendAzureRmContainerName: 'pipeline'
+          backendAzureRmKey: 'tem123'
