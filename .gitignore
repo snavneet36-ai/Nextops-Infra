@@ -8,9 +8,9 @@ crash.log
 crash.*.log
 
 # Sensitive Terraform variables
-*.tfvars
-*.tfvars.json
-*.tfvars
+# *.tfvars
+# *.tfvars.json
+# *.tfvars
 
 # Override files
 override.tf
