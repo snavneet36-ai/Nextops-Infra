@@ -27,3 +27,11 @@ stages:
               backendAzureRmStorageAccountName: 'nextops123'
               backendAzureRmContainerName: 'pipeline'
               backendAzureRmKey: 'nextops-dev.tfstate'
+
+          - task: TerraformTask@5
+            inputs:
+              provider: 'azurerm'
+              command: 'validate'
+              workingDirectory: '$(System.DefaultWorkingDirectory)/infrastructure/environment/dev'
+
+          
