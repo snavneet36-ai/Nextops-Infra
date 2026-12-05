@@ -28,7 +28,7 @@ database = {
   postgresql_version     = "16"
   administrator_login    = "nextopsadmin"
   administrator_password = "Password123"
-  sku_name               = "B_Standard_B1ms"
+  sku_name               = "GP_Standard_D4ds_v5"
   storage_mb             = 32768
 
   firewall_rules = {
