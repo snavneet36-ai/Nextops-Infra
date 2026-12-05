@@ -1,21 +1,29 @@
 
 trigger:
-- main
+  - main
 
 pool:
-  vmImage: ubuntu-latest
+  name: Nextops
+  demands:
+    - Agent.Name -equals NAVNEET_SINGH
 
 stages:
-  - stage:
+  - stage: Terraform_Init
+    displayName: Terraform Initialization
+
     jobs:
-    - job:
-      displayName: Terraform init 
-      steps:
-      - task: TerraformTask@5
-        inputs:
-          provider: 'azurerm'
-          command: 'init'
-          backendServiceArm: 'Azure subscription 1(61888704-f51d-406c-ba6d-42316383a6e3)'
-          backendAzureRmStorageAccountName: 'nextops123'
-          backendAzureRmContainerName: 'pipeline'
-          backendAzureRmKey: 'tem123'
+      - job: Terraform_Init_Job
+        displayName: Terraform Init
+
+        steps:
+          - task: TerraformTask@5
+            displayName: Terraform Init
+            inputs:
+              provider: azurerm
+              command: init
+              workingDirectory: '$(System.DefaultWorkingDirectory)/infrastructure/environment/dev'
+              backendServiceArm: 'Azure subscription 1(61888704-f51d-406c-ba6d-42316383a6e3)'
+              backendAzureRmResourceGroupName: 'Nextops'
+              backendAzureRmStorageAccountName: 'nextops123'
+              backendAzureRmContainerName: 'pipeline'
+              backendAzureRmKey: 'nextops-dev.tfstate'
