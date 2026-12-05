@@ -35,10 +35,17 @@ stages:
         backendAzureRmStorageAccountName: 'nextops123'
         backendAzureRmContainerName: 'pipeline'
         backendAzureRmKey: 'nextops-dev.tfstate'
+    - task: PowerShell@2
+      displayName: 'Check Terraform Remote State'
+      inputs:
+        targetType: 'inline'
+        script: |
+            terraform state list
+            workingDirectory: '$(System.DefaultWorkingDirectory)/infrastructure/environment/dev'
 
-    - powershell: |
-        terraform fmt -check -recursive "$(terraformWorkingDirectory)"
-      displayName: Terraform Format Check
+             - powershell: |
+            terraform fmt -check -recursive "$(terraformWorkingDirectory)"
+            displayName: Terraform Format Check
 
     - task: TerraformTask@5
       displayName: Terraform Validate
