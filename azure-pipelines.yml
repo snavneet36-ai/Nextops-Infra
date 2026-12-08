@@ -10,12 +10,14 @@ pool:
 variables:
   terraformWorkingDirectory: '$(System.DefaultWorkingDirectory)/infrastructure/environment/dev'
   azureServiceConnection: 'Azure subscription 1(61888704-f51d-406c-ba6d-42316383a6e3)'
+  terraformPlanArtifact: 'terraform-plan'
 
 stages:
 
-# --------------------------------
+# ========================================
 # Stage 1: Terraform Initialization
-# --------------------------------
+# ========================================
+
 - stage: Initial_Code_Scan
   displayName: Initial Code Scanning
 
@@ -24,6 +26,7 @@ stages:
     displayName: Terraform Init and Validate
 
     steps:
+
     - task: TerraformTask@5
       displayName: Terraform Init
       inputs:
@@ -35,17 +38,22 @@ stages:
         backendAzureRmStorageAccountName: 'nextops123'
         backendAzureRmContainerName: 'pipeline'
         backendAzureRmKey: 'nextops-dev.tfstate'
-    - task: PowerShell@2
-      displayName: 'Check Terraform Remote State'
-      inputs:
-        targetType: 'inline'
-        script: |
-            terraform state list
-            workingDirectory: '$(System.DefaultWorkingDirectory)/infrastructure/environment/dev'
 
-             - powershell: |
-            terraform fmt -check -recursive "$(terraformWorkingDirectory)"
-            displayName: Terraform Format Check
+    - task: PowerShell@2
+      displayName: Check Terraform Remote State
+      inputs:
+        targetType: inline
+        script: |
+          terraform state list
+        workingDirectory: '$(terraformWorkingDirectory)'
+
+    - task: PowerShell@2
+      displayName: Terraform Format Check
+      inputs:
+        targetType: inline
+        script: |
+          terraform fmt -check -recursive .
+        workingDirectory: '$(terraformWorkingDirectory)'
 
     - task: TerraformTask@5
       displayName: Terraform Validate
@@ -55,9 +63,10 @@ stages:
         workingDirectory: '$(terraformWorkingDirectory)'
 
 
-# --------------------------------
+# ========================================
 # Stage 2: Security Scanning
-# --------------------------------
+# ========================================
+
 - stage: Security_Scan
   displayName: Infrastructure Security Scanning
   dependsOn: Initial_Code_Scan
@@ -95,9 +104,10 @@ stages:
       continueOnError: true
 
 
-# --------------------------------
+# ========================================
 # Stage 3: Terraform Plan
-# --------------------------------
+# ========================================
+
 - stage: Terraform_Plan
   displayName: Terraform Plan
   dependsOn: Security_Scan
@@ -107,6 +117,7 @@ stages:
     displayName: Generate Terraform Plan
 
     steps:
+
     - task: TerraformTask@5
       displayName: Terraform Init
       inputs:
@@ -128,10 +139,18 @@ stages:
         environmentServiceNameAzureRM: '$(azureServiceConnection)'
         commandOptions: '-out=tfplan'
 
+    - task: PublishPipelineArtifact@1
+      displayName: Publish Terraform Plan
+      inputs:
+        targetPath: '$(terraformWorkingDirectory)/tfplan'
+        artifact: '$(terraformPlanArtifact)'
+        publishLocation: pipeline
 
-# --------------------------------
+
+# ========================================
 # Stage 4: Manual Approval
-# --------------------------------
+# ========================================
+
 - stage: Manual_Approval
   displayName: Manual Approval
   dependsOn: Terraform_Plan
@@ -141,18 +160,24 @@ stages:
     displayName: Wait for Approval
     pool: server
 
+    timeoutInMinutes: 1440
+
     steps:
+
     - task: ManualValidation@1
       timeoutInMinutes: 1440
       inputs:
         notifyUsers: ''
-        instructions: 'Please review the Terraform Plan and approve infrastructure deployment.'
+        instructions: |
+          Please review the Terraform Plan.
+          Verify all resource changes before approving infrastructure deployment.
         onTimeout: reject
 
 
-# --------------------------------
+# ========================================
 # Stage 5: Terraform Apply
-# --------------------------------
+# ========================================
+
 - stage: Terraform_Apply
   displayName: Terraform Apply
   dependsOn: Manual_Approval
@@ -162,6 +187,7 @@ stages:
     displayName: Apply Infrastructure
 
     steps:
+
     - task: TerraformTask@5
       displayName: Terraform Init
       inputs:
@@ -174,8 +200,25 @@ stages:
         backendAzureRmContainerName: 'pipeline'
         backendAzureRmKey: 'nextops-dev.tfstate'
 
-    - powershell: |
-        Write-Host "Applying the approved Terraform configuration"
-        terraform apply -auto-approve
-      displayName: Terraform Apply
-      workingDirectory: '$(terraformWorkingDirectory)'
+    - task: DownloadPipelineArtifact@2
+      displayName: Download Approved Terraform Plan
+      inputs:
+        buildType: current
+        artifactName: '$(terraformPlanArtifact)'
+        targetPath: '$(terraformWorkingDirectory)'
+
+    - task: PowerShell@2
+      displayName: Apply Approved Terraform Plan
+      inputs:
+        targetType: inline
+        script: |
+          Write-Host "Applying approved Terraform plan..."
+
+          terraform apply -auto-approve tfplan
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Terraform Apply failed."
+          }
+
+          Write-Host "Terraform Apply completed successfully."
+        workingDirectory: '$(terraformWorkingDirectory)'
