@@ -2,20 +2,33 @@
 trigger:
   - main
 
+# ========================================
+# Agent Pool
+# ========================================
+
 pool:
   name: Nextops
   demands:
     - Agent.Name -equals NAVNEET_SINGH
 
+# ========================================
+# Variables
+# ========================================
+
 variables:
   terraformWorkingDirectory: '$(System.DefaultWorkingDirectory)/infrastructure/environment/dev'
+  infrastructureDirectory: '$(System.DefaultWorkingDirectory)/infrastructure'
   azureServiceConnection: 'Azure subscription 1(61888704-f51d-406c-ba6d-42316383a6e3)'
   terraformPlanArtifact: 'terraform-plan'
+
+# ========================================
+# STAGES
+# ========================================
 
 stages:
 
 # ========================================
-# Stage 1: Terraform Initialization
+# STAGE 1: INITIAL CODE SCAN
 # ========================================
 
 - stage: Initial_Code_Scan
@@ -27,6 +40,10 @@ stages:
 
     steps:
 
+    # Checkout Repository
+    - checkout: self
+
+    # Terraform Init
     - task: TerraformTask@5
       displayName: Terraform Init
       inputs:
@@ -39,22 +56,39 @@ stages:
         backendAzureRmContainerName: 'pipeline'
         backendAzureRmKey: 'nextops-dev.tfstate'
 
+    # Remote State Verification
     - task: PowerShell@2
       displayName: Check Terraform Remote State
       inputs:
         targetType: inline
         script: |
+          Write-Host "Checking Terraform workspace..."
+
+          terraform workspace show
+
+          Write-Host "Checking Terraform state..."
+
           terraform state list
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Terraform state verification failed."
+          }
         workingDirectory: '$(terraformWorkingDirectory)'
 
+    # Terraform Format
     - task: PowerShell@2
       displayName: Terraform Format Check
       inputs:
         targetType: inline
         script: |
           terraform fmt -check -recursive .
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Terraform format check failed."
+          }
         workingDirectory: '$(terraformWorkingDirectory)'
 
+    # Terraform Validate
     - task: TerraformTask@5
       displayName: Terraform Validate
       inputs:
@@ -64,7 +98,7 @@ stages:
 
 
 # ========================================
-# Stage 2: Security Scanning
+# STAGE 2: SECURITY SCANNING
 # ========================================
 
 - stage: Security_Scan
@@ -77,35 +111,82 @@ stages:
 
     steps:
 
-    - powershell: |
-        tflint --init
-        tflint --recursive
+    - checkout: self
+
+    # TFLint
+    - task: PowerShell@2
       displayName: TFLint Scan
       continueOnError: true
+      inputs:
+        targetType: inline
+        script: |
+          tflint --init
 
-    - powershell: |
-        checkov -d "$(System.DefaultWorkingDirectory)/infrastructure" --framework terraform
+          if ($LASTEXITCODE -ne 0) {
+              throw "TFLint initialization failed."
+          }
+
+          tflint --recursive
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "TFLint scan found issues."
+          }
+
+    # Checkov
+    - task: PowerShell@2
       displayName: Checkov Scan
       continueOnError: true
+      inputs:
+        targetType: inline
+        script: |
+          checkov -d "$(infrastructureDirectory)" --framework terraform
 
-    - powershell: |
-        tfsec "$(System.DefaultWorkingDirectory)/infrastructure"
+          if ($LASTEXITCODE -ne 0) {
+              throw "Checkov scan found issues."
+          }
+
+    # tfsec
+    - task: PowerShell@2
       displayName: tfsec Scan
       continueOnError: true
+      inputs:
+        targetType: inline
+        script: |
+          tfsec "$(infrastructureDirectory)"
 
-    - powershell: |
-        gitleaks detect --source "$(System.DefaultWorkingDirectory)" --no-git
+          if ($LASTEXITCODE -ne 0) {
+              throw "tfsec scan found issues."
+          }
+
+    # Gitleaks
+    - task: PowerShell@2
       displayName: Gitleaks Scan
       continueOnError: true
+      inputs:
+        targetType: inline
+        script: |
+          gitleaks detect --source "$(System.DefaultWorkingDirectory)" --no-git
 
-    - powershell: |
-        trivy config "$(System.DefaultWorkingDirectory)/infrastructure"
+          if ($LASTEXITCODE -ne 0) {
+              throw "Gitleaks scan found issues."
+          }
+
+    # Trivy
+    - task: PowerShell@2
       displayName: Trivy IaC Scan
       continueOnError: true
+      inputs:
+        targetType: inline
+        script: |
+          trivy config "$(infrastructureDirectory)"
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Trivy scan found issues."
+          }
 
 
 # ========================================
-# Stage 3: Terraform Plan
+# STAGE 3: TERRAFORM PLAN
 # ========================================
 
 - stage: Terraform_Plan
@@ -118,6 +199,9 @@ stages:
 
     steps:
 
+    - checkout: self
+
+    # Terraform Init
     - task: TerraformTask@5
       displayName: Terraform Init
       inputs:
@@ -130,6 +214,7 @@ stages:
         backendAzureRmContainerName: 'pipeline'
         backendAzureRmKey: 'nextops-dev.tfstate'
 
+    # Terraform Plan
     - task: TerraformTask@5
       displayName: Terraform Plan
       inputs:
@@ -139,6 +224,7 @@ stages:
         environmentServiceNameAzureRM: '$(azureServiceConnection)'
         commandOptions: '-out=tfplan'
 
+    # Publish Plan Artifact
     - task: PublishPipelineArtifact@1
       displayName: Publish Terraform Plan
       inputs:
@@ -148,7 +234,7 @@ stages:
 
 
 # ========================================
-# Stage 4: Manual Approval
+# STAGE 4: MANUAL APPROVAL
 # ========================================
 
 - stage: Manual_Approval
@@ -165,17 +251,24 @@ stages:
     steps:
 
     - task: ManualValidation@1
+      displayName: Approve Terraform Deployment
       timeoutInMinutes: 1440
       inputs:
         notifyUsers: ''
         instructions: |
-          Please review the Terraform Plan.
-          Verify all resource changes before approving infrastructure deployment.
+          Review the Terraform Plan before approval.
+
+          Verify:
+          1. Resource creation
+          2. Resource modification
+          3. Resource deletion
+
+          Approve only after reviewing the planned changes.
         onTimeout: reject
 
 
 # ========================================
-# Stage 5: Terraform Apply
+# STAGE 5: TERRAFORM APPLY
 # ========================================
 
 - stage: Terraform_Apply
@@ -188,6 +281,9 @@ stages:
 
     steps:
 
+    - checkout: self
+
+    # Terraform Init
     - task: TerraformTask@5
       displayName: Terraform Init
       inputs:
@@ -200,6 +296,7 @@ stages:
         backendAzureRmContainerName: 'pipeline'
         backendAzureRmKey: 'nextops-dev.tfstate'
 
+    # Download Approved Plan
     - task: DownloadPipelineArtifact@2
       displayName: Download Approved Terraform Plan
       inputs:
@@ -207,12 +304,17 @@ stages:
         artifactName: '$(terraformPlanArtifact)'
         targetPath: '$(terraformWorkingDirectory)'
 
+    # Apply Approved Plan
     - task: PowerShell@2
       displayName: Apply Approved Terraform Plan
       inputs:
         targetType: inline
         script: |
           Write-Host "Applying approved Terraform plan..."
+
+          if (!(Test-Path "tfplan")) {
+              throw "Terraform plan artifact not found."
+          }
 
           terraform apply -auto-approve tfplan
 
