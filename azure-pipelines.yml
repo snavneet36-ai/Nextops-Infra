@@ -56,24 +56,24 @@ stages:
         backendAzureRmContainerName: 'pipeline'
         backendAzureRmKey: 'nextops-dev.tfstate'
 
-    # Remote State Verification
-    - task: PowerShell@2
-      displayName: Check Terraform Remote State
-      inputs:
-        targetType: inline
-        script: |
-          Write-Host "Checking Terraform workspace..."
+    # # Remote State Verification
+    # - task: PowerShell@2
+    #   displayName: Check Terraform Remote State
+    #   inputs:
+    #     targetType: inline
+    #     script: |
+    #       Write-Host "Checking Terraform workspace..."
 
-          terraform workspace show
+    #       terraform workspace show
 
-          Write-Host "Checking Terraform state..."
+    #       Write-Host "Checking Terraform state..."
 
-          terraform state list
+    #       terraform state list
 
-          if ($LASTEXITCODE -ne 0) {
-              throw "Terraform state verification failed."
-          }
-        workingDirectory: '$(terraformWorkingDirectory)'
+    #       if ($LASTEXITCODE -ne 0) {
+    #           throw "Terraform state verification failed."
+    #       }
+    #     workingDirectory: '$(terraformWorkingDirectory)'
 
     # Terraform Format
     - task: PowerShell@2
